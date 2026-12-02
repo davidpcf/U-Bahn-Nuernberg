@@ -1,7 +1,7 @@
 # Haltezeiten der U-Bahn Nürnberg
 
 Sammelt alle 15 Minuten aus der Echtzeit-Schnittstelle der VAG (`start.vag.de/dm/api/v1`) die tatsächlichen Haltezeiten
-(Ist-Abfahrt minus Ist-Ankunft) an jedem Zwischenhalt und wertet sie nach jedem Lauf aus.
+(Ist-Abfahrt minus Ist-Ankunft) an jedem Zwischenhalt sowie die Abfahrtsverspätung (Ist-Abfahrt minus Soll-Abfahrt) an jedem Halt und wertet sie nach jedem Lauf aus.
 
 - `collector/collect.mjs`: liest die Abfahrtstafeln aller 49 Bahnhöfe, merkt sich die Fahrten und ruft jede Fahrt nach
   ihrem Ende einmal ab. Nur gemessene Halte zählen, keine Prognosen.

@@ -3,7 +3,7 @@
 //  1. Abfahrtstafeln aller Bahnhöfe (nächste 90 Minuten) lesen und Fahrtnummern vormerken.
 //  2. Vorgemerkte Fahrten, die beendet sein müssten, einmal abrufen. Der Fahrtverlauf enthält auch nach dem Ende
 //     die Ist-Ankunft und Ist-Abfahrt jedes Halts (sekundengenau).
-//  3. Haltezeit = Ist-Abfahrt minus Ist-Ankunft an jedem Zwischenhalt, abgelegt als Häufigkeitsverteilung je
+//  3. Haltezeit = Ist-Abfahrt minus Ist-Ankunft an jedem Zwischenhalt und Abfahrtsverspätung (Ist ab minus Soll ab), abgelegt als Häufigkeitsverteilung je
 //     Haltestelle | Linie | nächster Halt | Stunde der Soll-Abfahrt in data/daily/<Betriebstag>.json.
 //  4. Nach jedem Lauf entsteht daraus data/dwell.json, das die Seite beim Öffnen lädt (siehe build.mjs).
 import fs from 'node:fs/promises';
@@ -28,7 +28,7 @@ if(!boards)throw new Error('Keine Abfahrtstafel erreichbar');
 // 2. beendete Fahrten abrufen
 const due=Object.entries(st.pending).filter(([k,p])=>now-p.last>5*MIN);
 const days={};let trips=0,stops=0;
-async function day(bt){if(!days[bt])days[bt]=await readJ(DAILY+bt+'.json',{v:1,bt,trips:0,n:0,h:{}});return days[bt]}
+async function day(bt){if(!days[bt])days[bt]=await readJ(DAILY+bt+'.json',{v:1,bt,trips:0,n:0,h:{}});if(!days[bt].p){days[bt].p={};days[bt].np=0}return days[bt]}
 await pool(due,6,async([k,p])=>{const j=await get(`fahrten/ubahn/${p.bt}/${p.nr}`);
  if(!j||!j.Fahrtverlauf){if(now-p.last>6*60*MIN){delete st.pending[k];st.done[k]=p.bt}return}
  const F=j.Fahrtverlauf,ts=pd(j.Metadata&&j.Metadata.Timestamp)||now,L=F.length;const lastA=pd(F[L-1]&&F[L-1].AnkunftszeitIst);
@@ -36,6 +36,9 @@ await pool(due,6,async([k,p])=>{const j=await get(`fahrten/ubahn/${p.bt}/${p.nr}
  delete st.pending[k];st.done[k]=p.bt;const line=String(j.Linienname||'').slice(0,2);const D=await day(p.bt);let add=0;
  for(let i=1;i<L-1;i++){const h=F[i];const a=pd(h.AnkunftszeitIst),d=pd(h.AbfahrtszeitIst),s=pd(h.AbfahrtszeitSoll);if(a==null||d==null||s==null||d>ts)continue;
   const w=Math.round((d-a)/1000);if(w<3||w>600)continue;const key=`${h.VGNKennung}|${line}|${F[i+1].VGNKennung}|${berlinHour(s)}`;const hh=D.h[key]||(D.h[key]={});hh[w]=(hh[w]||0)+1;D.n++;add++}
+ // Pünktlichkeit: Abfahrtsverspätung (Ist ab minus Soll ab) an jedem Halt außer dem Ziel, in 5-s-Klassen
+ for(let i=0;i<L-1;i++){const h=F[i];const d=pd(h.AbfahrtszeitIst),s=pd(h.AbfahrtszeitSoll);if(d==null||s==null||d>ts)continue;
+  const v=Math.round((d-s)/5000)*5;if(v<-600||v>7200)continue;const key=`${h.VGNKennung}|${line}|${F[i+1].VGNKennung}|${berlinHour(s)}`;const hh=D.p[key]||(D.p[key]={});hh[v]=(hh[v]||0)+1;D.np++;add++}
  if(add){D.trips++;trips++;stops+=add}});
 for(const bt in days){await fs.mkdir(DAILY,{recursive:true});await fs.writeFile(DAILY+bt+'.json',JSON.stringify(days[bt]))}
 // alte Einträge entfernen
