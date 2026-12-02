@@ -1,13 +1,8 @@
 name: Haltezeiten sammeln
 on:
   schedule:
-    - cron: '17 * * * *'   # stündlich
+    - cron: '7,22,37,52 * * * *'   # alle 15 Minuten
   workflow_dispatch:
-    inputs:
-      build:
-        description: 'Auswertung (dwell.json) sofort neu erstellen'
-        type: boolean
-        default: false
 permissions:
   contents: write
 concurrency:
@@ -19,13 +14,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # immer den neuesten Stand, auch bei „Re-run“
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: Sammeln
         run: node collector/collect.mjs
-        env:
-          FORCE_BUILD: ${{ inputs.build && '1' || '' }}
       - name: Speichern
         run: |
           git config user.name "haltezeiten-bot"

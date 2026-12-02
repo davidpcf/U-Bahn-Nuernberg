@@ -1,11 +1,11 @@
 // Sammelt die Haltezeiten der U-Bahn Nürnberg aus der Echtzeit-Schnittstelle der VAG.
-// Läuft stündlich (GitHub Actions). Ablauf:
+// Läuft alle 15 Minuten (GitHub Actions). Ablauf:
 //  1. Abfahrtstafeln aller Bahnhöfe (nächste 90 Minuten) lesen und Fahrtnummern vormerken.
 //  2. Vorgemerkte Fahrten, die beendet sein müssten, einmal abrufen. Der Fahrtverlauf enthält auch nach dem Ende
 //     die Ist-Ankunft und Ist-Abfahrt jedes Halts (sekundengenau).
 //  3. Haltezeit = Ist-Abfahrt minus Ist-Ankunft an jedem Zwischenhalt, abgelegt als Häufigkeitsverteilung je
 //     Haltestelle | Linie | nächster Halt | Stunde der Soll-Abfahrt in data/daily/<Betriebstag>.json.
-//  4. Einmal am Tag (ab 3 Uhr) entsteht daraus data/dwell.json, das die Seite lädt (siehe build.mjs).
+//  4. Nach jedem Lauf entsteht daraus data/dwell.json, das die Seite beim Öffnen lädt (siehe build.mjs).
 import fs from 'node:fs/promises';
 import {build} from './build.mjs';
 const API='https://start.vag.de/dm/api/v1/';
@@ -26,7 +26,7 @@ await pool(STATIONS,6,async v=>{const j=await get(`abfahrten/VGN/${v}?product=ub
   const t=pd(d.AbfahrtszeitIst)||pd(d.AbfahrtszeitSoll)||now;const p=st.pending[k]||(st.pending[k]={bt:d.Betriebstag,nr:d.Fahrtnummer,last:0});p.last=Math.max(p.last,t);seen++}});
 if(!boards)throw new Error('Keine Abfahrtstafel erreichbar');
 // 2. beendete Fahrten abrufen
-const due=Object.entries(st.pending).filter(([k,p])=>now-p.last>20*MIN);
+const due=Object.entries(st.pending).filter(([k,p])=>now-p.last>5*MIN);
 const days={};let trips=0,stops=0;
 async function day(bt){if(!days[bt])days[bt]=await readJ(DAILY+bt+'.json',{v:1,bt,trips:0,n:0,h:{}});return days[bt]}
 await pool(due,6,async([k,p])=>{const j=await get(`fahrten/ubahn/${p.bt}/${p.nr}`);
@@ -43,6 +43,6 @@ const lim=new Date(now-3*864e5).toISOString().slice(0,10);for(const k in st.done
 for(const k in st.pending)if(now-st.pending[k].last>12*60*MIN)delete st.pending[k];
 await fs.writeFile(STATE,JSON.stringify(st));
 console.log(`Tafeln ${boards}/${STATIONS.length}, gesehen ${seen}, abgerufen ${due.length}, ausgewertet ${trips} Fahrten / ${stops} Halte, offen ${Object.keys(st.pending).length}`);
-// 3. tägliche Auswertung
-const cur=await readJ('data/dwell.json',null);const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date(now));
-if(process.env.FORCE_BUILD||!cur||(cur.genDay!==today&&berlinHour(now)>=3))console.log(await build(today));
+// 3. Auswertung: nach jedem Lauf neu, damit die Seite immer den neuesten Stand lädt
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date(now));
+console.log(await build(today));
