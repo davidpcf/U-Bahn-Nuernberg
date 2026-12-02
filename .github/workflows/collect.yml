@@ -43,6 +43,8 @@ jobs:
             r=$?; cd ..; return $r
           }
           while :; do
+            # neuesten Code holen, damit Änderungen nicht erst mit dem nächsten Lauf wirken
+            git fetch -q --depth=1 origin main && git checkout -q FETCH_HEAD -- collector || echo "::warning::Code nicht aktualisiert"
             node collector/collect.mjs || echo "::warning::Sammeln fehlgeschlagen"
             save || echo "::warning::Speichern fehlgeschlagen"
             W=$(( (420 - $(date +%s) % 900 + 900) % 900 )); [ "$W" -gt 60 ] || W=$(( W + 900 ))

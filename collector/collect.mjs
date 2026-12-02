@@ -11,6 +11,7 @@
 // Alle Daten liegen im Zweig „data“, der bei jedem Lauf als einzelner Commit ersetzt wird (keine wachsende Historie).
 import fs from 'node:fs/promises';
 import {build} from './build.mjs';
+import {addRun,dayDone} from './cover.mjs';
 const API='https://start.vag.de/dm/api/v1/';
 const STATIONS=[2390,2180,2130,2164,2110,2171,1101,1102,1103,701,702,703,704,101,511,510,534,503,561,1701,1550,1502,1503,1504,1567,1506,1507,1970,1902,601,602,710,505,333,332,340,341,1335,1324,1320,1391,1180,654,1120,331,250,232,258,275];
 const STATE='data/state.json',DAILY='data/daily/';
@@ -33,6 +34,8 @@ await pool(STATIONS,6,async v=>{const j=await get(`abfahrten/VGN/${v}?product=ub
  for(const d of j.Abfahrten||[]){if(!d.Betriebstag||!d.Fahrtnummer)continue;const k=d.Betriebstag+'|'+d.Fahrtnummer;if(st.done[k])continue;
   const t=pd(d.AbfahrtszeitIst)||pd(d.AbfahrtszeitSoll)||now;const p=st.pending[k]||(st.pending[k]={bt:d.Betriebstag,nr:d.Fahrtnummer,last:0});p.last=Math.max(p.last,t);seen++}});
 if(!boards)throw new Error('Keine Abfahrtstafel erreichbar');
+// Laufzeit merken: daraus ergibt sich, welche Tage und Stunden vollständig erfasst sind (cover.mjs)
+const RUNS=await addRun(now/1000);
 // 2. beendete Fahrten abrufen
 const due=Object.entries(st.pending).filter(([k,p])=>now-p.last>5*MIN);
 const days={},tdays={};let trips=0,stops=0;
@@ -55,8 +58,8 @@ for(const bt in days){await fs.mkdir(DAILY,{recursive:true});await fs.writeFile(
 for(const bt in tdays){await fs.mkdir(TRIPS,{recursive:true});await fs.writeFile(TRIPS+bt+'.json',JSON.stringify(tdays[bt]))}
 // Fahrten nur 30 Tage behalten; Übersicht für die Seite
 {const lim=new Date(now-KEEP*864e5).toISOString().slice(0,10);const fl=(await fs.readdir(TRIPS).catch(()=>[])).filter(f=>/^\d{4}-\d\d-\d\d\.json$/.test(f)).sort();const idx=[];
- for(const f of fl){const bt=f.slice(0,10);if(bt<lim){await fs.rm(TRIPS+f);continue}const d=tdays[bt]||await readJ(TRIPS+f,{t:{}});idx.push([bt,Object.keys(d.t).length])}
- if(fl.length)await fs.writeFile(TRIPS+'index.json',JSON.stringify({v:1,gen:new Date(now).toISOString(),days:idx}))}
+ for(const f of fl){const bt=f.slice(0,10);if(bt<lim){await fs.rm(TRIPS+f);continue}const d=tdays[bt]||await readJ(TRIPS+f,{t:{}});idx.push([bt,Object.keys(d.t).length,dayDone(RUNS,bt)?1:0])}
+ if(fl.length)await fs.writeFile(TRIPS+'index.json',JSON.stringify({v:2,gen:new Date(now).toISOString(),first:new Date(RUNS[0]*1000).toISOString(),days:idx}))}
 // alte Einträge entfernen
 const lim=new Date(now-3*864e5).toISOString().slice(0,10);for(const k in st.done)if(st.done[k]<lim)delete st.done[k];
 for(const k in st.pending)if(now-st.pending[k].last>12*60*MIN)delete st.pending[k];
@@ -64,4 +67,4 @@ await fs.writeFile(STATE,JSON.stringify(st));
 console.log(`Tafeln ${boards}/${STATIONS.length}, gesehen ${seen}, abgerufen ${due.length}, ausgewertet ${trips} Fahrten / ${stops} Halte, offen ${Object.keys(st.pending).length}`);
 // 3. Auswertung: nach jedem Lauf neu, damit die Seite immer den neuesten Stand lädt
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(new Date(now));
-console.log(await build(today));
+console.log(await build(today,RUNS));
