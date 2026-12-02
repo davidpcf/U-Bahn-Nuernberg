@@ -1,0 +1,37 @@
+name: Haltezeiten sammeln
+on:
+  schedule:
+    - cron: '17 * * * *'   # stündlich
+  workflow_dispatch:
+    inputs:
+      build:
+        description: 'Auswertung (dwell.json) sofort neu erstellen'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: collect
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sammeln
+        run: node collector/collect.mjs
+        env:
+          FORCE_BUILD: ${{ inputs.build && '1' || '' }}
+      - name: Speichern
+        run: |
+          git config user.name "haltezeiten-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && exit 0
+          git commit -m "Haltezeiten $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done
+          exit 1
